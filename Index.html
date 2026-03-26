@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bendita Fome - Cardápio Digital</title>
+    <style>
+        /* CONFIGURAÇÕES VISUAIS (CELULAR) */
+        :root {
+            --primary: #e67e22;
+            --secondary: #27ae60;
+            --dark: #2c3e50;
+            --light: #f8f9fa;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; padding: 0; background: var(--light); color: var(--dark); }
+        .container { max-width: 500px; margin: auto; background: white; min-height: 100vh; padding: 20px; box-sizing: border-box; }
+        
+        header { text-align: center; padding-bottom: 20px; border-bottom: 2px solid var(--primary); margin-bottom: 20px; }
+        .logo-placeholder { width: 80px; height: 80px; background: #eee; border-radius: 50%; margin: 0 auto 10px; display: flex; align-items: center; justify-content: center; font-size: 12px; color: #999; border: 2px dashed var(--primary); }
+        
+        h2 { color: var(--primary); font-size: 1.2rem; margin-top: 25px; text-transform: uppercase; letter-spacing: 1px; }
+        .item { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-bottom: 1px solid #eee; }
+        .item-info { flex-grow: 1; }
+        .item-name { font-weight: bold; display: block; }
+        .item-price { color: var(--secondary); font-weight: bold; }
+        
+        .btn-add { background: var(--secondary); color: white; border: none; padding: 8px 15px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+        
+        .form-section { background: #f1f1f1; padding: 15px; border-radius: 10px; margin-top: 30px; }
+        input, select { width: 100%; padding: 12px; margin: 8px 0; border: 1px solid #ccc; border-radius: 5px; box-sizing: border-box; font-size: 16px; }
+
+        .cart-summary { margin-top: 20px; padding: 15px; border-top: 2px solid #ddd; }
+        .total-row { font-size: 1.4rem; font-weight: bold; display: flex; justify-content: space-between; margin: 15px 0; }
+        .btn-finalizar { background: var(--primary); color: white; border: none; width: 100%; padding: 15px; border-radius: 8px; font-size: 1.1rem; font-weight: bold; cursor: pointer; box-shadow: 0 4px 10px rgba(230, 126, 34, 0.3); }
+
+        /* CONFIGURAÇÃO DE IMPRESSÃO (TÉRMICA 58mm) */
+        .print-area { display: none; }
+
+        @media print {
+            @page { size: 58mm auto; margin: 0; }
+            body { background: white; padding: 0; margin: 0; width: 58mm; }
+            .container { display: none !important; }
+            .print-area { 
+                display: block !important; 
+                width: 54mm; 
+                padding: 2mm;
+                font-family: 'Courier New', Courier, monospace; 
+                font-size: 12px;
+                line-height: 1.2;
+                color: black;
+            }
+            .text-center { text-align: center; }
+            .line { border-top: 1px dashed black; margin: 5px 0; }
+            .flex-between { display: flex; justify-content: space-between; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div class="logo-placeholder">LOGO</div>
+        <h1 style="margin: 5px 0; font-size: 1.5rem;">Bendita Fome</h1>
+        <small>WhatsApp: (22) 99973-5457</small>
+    </header>
+
+    <div id="menu">
+        <h2>🍔 Lanches</h2>
+        <div class="item">
+            <div class="item-info"><span class="item-name">Batata Recheada</span><span class="item-price">R$ 25,00</span></div>
+            <button class="btn-add" onclick="addToCart('Batata Recheada', 25)">+</button>
+        </div>
+
+        <h2>🍰 Sobremesas</h2>
+        <div class="item">
+            <div class="item-info"><span class="item-name">Cuscuz Doce</span><span class="item-price">R$ 15,00</span></div>
+            <button class="btn-add" onclick="addToCart('Cuscuz Doce', 15)">+</button>
+        </div>
+
+        <h2>🥤 Bebidas</h2>
+        <div class="item">
+            <div class="item-info"><span class="item-name">Refrigerante Lata</span><span class="item-price">R$ 6,00</span></div>
+            <button class="btn-add" onclick="addToCart('Refri Lata', 6)">+</button>
+        </div>
+    </div>
+
+    <div class="form-section">
+        <h3>Dados de Entrega</h3>
+        <input type="text" id="nome" placeholder="Nome completo">
+        <input type="tel" id="tel" placeholder="Telefone / WhatsApp">
+        <input type="text" id="end" placeholder="Endereço (Rua, Nº, Bairro)">
+        
+        <label for="payment" style="font-size: 12px; font-weight: bold;">Forma de Pagamento:</label>
+        <select id="payment" onchange="updateTotalDisplay()">
+            <option value="dinheiro">Dinheiro (Sem taxa)</option>
+            <option value="pix">PIX (Sem taxa)</option>
+            <option value="debito">Cartão de Débito (+4%)</option>
+            <option value="credito">Cartão de Crédito (+4%)</option>
+        </select>
+    </div>
+
+    <div class="cart-summary">
+        <div id="cart-items-list"></div>
+        <div class="total-row">
+            <span>Total:</span>
+            <span>R$ <span id="total-val">0.00</span></span>
+        </div>
+        <button class="btn-finalizar" onclick="finalizeOrder()">FINALIZAR E IMPRIMIR</button>
+    </div>
+</div>
+
+<div id="receipt" class="print-area"></div>
+
+<script>
+    let cart = [];
+    // Recupera o número do pedido do armazenamento do celular ou começa em 1
+    let orderCount = parseInt(localStorage.getItem('orderCount')) || 1;
+
+    function addToCart(name, price) {
+        cart.push({name, price});
+        renderCart();
+    }
+
+    function renderCart() {
+        const list = document.getElementById('cart-items-list');
+        list.innerHTML = cart.map((item, index) => `
+            <div style="font-size: 14px; margin-bottom: 5px; display: flex; justify-content: space-between;">
+                <span>${item.name}</span>
+                <span style="color:red; cursor:pointer;" onclick="removeItem(${index})">remover</span>
+            </div>
+        `).join('');
+        updateTotalDisplay();
+    }
+
+    function removeItem(index) {
+        cart.splice(index, 1);
+        renderCart();
+    }
+
+    function calculateTotal() {
+        let subtotal = cart.reduce((acc, item) => acc + item.price, 0);
+        const method = document.getElementById('payment').value;
+        const hasTax = (method === 'debito' || method === 'credito');
+        let total = hasTax ? subtotal * 1.04 : subtotal;
+        return { subtotal, total, method, hasTax };
+    }
+
+    function updateTotalDisplay() {
+        const info = calculateTotal();
+        document.getElementById('total-val').textContent = info.total.toFixed(2);
+    }
+
+    function finalizeOrder() {
+        const nome = document.getElementById('nome').value;
+        const endereco = document.getElementById('end').value;
+        const telefone = document.getElementById('tel').value;
+        const info = calculateTotal();
+        
+        if(!nome || !endereco || cart.length === 0) {
+            alert("Por favor, preencha nome, endereço e adicione itens ao carrinho.");
+            return;
+        }
+
+        const orderID = String(orderCount).padStart(3, '0');
+        
+        // GESTÃO DE FIDELIDADE (Simples - Salva por nome no celular)
+        let pts = parseInt(localStorage.getItem('pts_' + nome.toLowerCase())) || 0;
+        pts++;
+        localStorage.setItem('pts_' + nome.toLowerCase(), pts);
+
+        // MONTAGEM DO CUPOM 58mm
+        const receiptHtml = `
+            <div class="text-center">
+                <strong>BENDITA FOME</strong><br>
+                Macaé - RJ<br>
+                Whats: (22) 99973-5457<br>
+                <div class="line"></div>
+                <strong>PEDIDO #${orderID}</strong><br>
+                <div class="line"></div>
+            </div>
+            <div>
+                CLIENTE: ${nome.toUpperCase()}<br>
+                TEL: ${telefone}<br>
+                END: ${endereco}<br>
+                DATA: ${new Date().toLocaleDateString()}<br>
+                HORA: ${new Date().toLocaleTimeString().substring(0,5)}
+            </div>
+            <div class="line"></div>
+            ${cart.map(i => `
+                <div class="flex-between">
+                    <span>1x ${i.name.substring(0,15)}</span>
+                    <span>${i.price.toFixed(2)}</span>
+                </div>
+            `).join('')}
+            <div class="line"></div>
+            ${info.hasTax ? `
+                <div class="flex-between">
+                    <span>Taxa Cartão (4%)</span>
+                    <span>${(info.total - info.subtotal).toFixed(2)}</span>
+                </div>` : ''}
+            <div class="flex-between" style="font-size: 14px; font-weight: bold;">
+                <span>TOTAL</span>
+                <span>R$ ${info.total.toFixed(2)}</span>
+            </div>
+            <div class="line"></div>
+            <div class="text-center">
+                PAGAMENTO: ${info.method.toUpperCase()}<br>
+                ${info.method === 'pix' ? 'CHAVE: benditafomecontato@gmail.com' : ''}
+                <div class="line"></div>
+                PROG. FIDELIDADE: <br>
+                Você já tem ${pts} pedido(s)!
+                <div class="line"></div>
+                <strong>Bendita Fome agradecer por fazer parte da nossa História! Seu pedido está sendo preparado!</strong>
+            </div>
+            <br><br>.
+        `;
+
+        document.getElementById('receipt').innerHTML = receiptHtml;
+
+        // Atualiza contador de pedidos
+        orderCount++;
+        localStorage.setItem('orderCount', orderCount);
+
+        // Dispara Impressão
+        window.print();
+
+        // Limpa tudo para o próximo
+        cart = [];
+        renderCart();
+        document.getElementById('nome').value = "";
+        document.getElementById('end').value = "";
+        document.getElementById('tel').value = "";
+        alert("Pedido " + orderID + " finalizado!");
+    }
+</script>
+
+</body>
+</html>
